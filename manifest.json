@@ -13,7 +13,6 @@
     },
 
   "description": "Save, organize and instantly access selected text in local custom databases. Private, fast, and keyboard-friendly.",
-  "short_description": "Save selected text to custom local databases. Private, fast, keyboard-friendly right-click vault.",
   "author": "David Salazar Saldarriaga (DearDeivy / Warpiggly)",
   "permissions": [
     "contextMenus",
