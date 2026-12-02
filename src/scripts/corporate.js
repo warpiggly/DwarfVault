@@ -284,13 +284,15 @@
         // Solo mostramos el hint flotante cuando no hay ningún vault todavía.
         sheetEmpty.hidden = parents().length > 0;
 
-        entries.forEach((entry, idx) => gridBody.appendChild(buildRow(entry, idx)));
+        // Un solo insert al DOM: un reflow en vez de uno por fila.
+        const frag = document.createDocumentFragment();
+        entries.forEach((entry, idx) => frag.appendChild(buildRow(entry, idx)));
 
-        const padFrom = entries.length;
-        const padTo   = Math.max(MIN_VISIBLE_ROWS, entries.length);
-        for (let i = padFrom; i < padTo; i++) {
-            gridBody.appendChild(buildEmptyRow(i));
+        const padTo = Math.max(MIN_VISIBLE_ROWS, entries.length);
+        for (let i = entries.length; i < padTo; i++) {
+            frag.appendChild(buildEmptyRow(i));
         }
+        gridBody.appendChild(frag);
 
         markExpandableCells();
         applySearchFilter();
@@ -640,21 +642,21 @@
     // porque el segundo motivo para expandir (una unica linea que no cabe a lo
     // ancho) solo se sabe midiendo la celda ya renderizada.
     function markExpandableCells() {
-        gridBody.querySelectorAll('tr:not(.row-empty)').forEach((tr) => {
-            const td = tr.querySelector('.cell-text');
-            if (!td) return;
-
+        // Fase 1 solo LEE (un reflow), fase 2 solo ESCRIBE. Intercalar
+        // medir/escribir por fila forzaba un reflow por fila. Se mide ANTES
+        // de anadir badges: el badge reserva padding y falsearia el recorte.
+        const marks = [];
+        gridBody.querySelectorAll('tr:not(.row-empty) > .cell-text').forEach((td) => {
             const lines = (td.title || '').split('\n').length;
-            // Se mide ANTES de anadir el badge: el badge reserva padding y
-            // falsearia el calculo del recorte.
-            const clipped = td.scrollWidth > td.clientWidth + 1;
-            if (lines <= 1 && !clipped) return;
-
-            addExpandBadge(td, lines > 1 ? `⏎ ${lines}` : '⋯');
-
-            // Reaplica lo que el usuario tenia abierto antes del repintado.
-            if (expandedRows.has(Number(tr.dataset.idx))) toggleRowExpansion(tr, true);
+            if (lines > 1 || td.scrollWidth > td.clientWidth + 1) marks.push([td, lines]);
         });
+
+        for (const [td, lines] of marks) {
+            addExpandBadge(td, lines > 1 ? `⏎ ${lines}` : '⋯');
+            // Reaplica lo que el usuario tenia abierto antes del repintado.
+            const tr = td.parentElement;
+            if (expandedRows.has(Number(tr.dataset.idx))) toggleRowExpansion(tr, true);
+        }
     }
 
     // Abre una fila concreta (la que llega del menu contextual). Si no tiene
@@ -1355,16 +1357,27 @@
             rows.forEach(tr => tr.classList.remove('row-hidden'));
             return;
         }
-        // Selectores por clase — sobreviven a reordenar columnas.
-        const cellText = (tr, cls) => {
-            const td = tr.querySelector(cls);
-            return (td && !td.classList.contains('cell-note-empty') && (td.title || td.textContent) || '').toLowerCase();
-        };
         rows.forEach(tr => {
             const matchType = !type || tr.dataset.type === type;
-            const matchText = !q || ['.cell-text', '.cell-note', '.cell-url'].some(c => cellText(tr, c).includes(q));
+            const matchText = !q || searchHaystack(tr).some(t => t.includes(q));
             tr.classList.toggle('row-hidden', !(matchType && matchText));
         });
+    }
+
+    // Texto buscable por fila: se calcula una vez por fila renderizada, no
+    // en cada tecla. renderGrid recrea las filas → el WeakMap se limpia solo.
+    // Selectores por clase — sobreviven a reordenar columnas.
+    const haystackCache = new WeakMap();
+    function searchHaystack(tr) {
+        let hay = haystackCache.get(tr);
+        if (!hay) {
+            hay = ['.cell-text', '.cell-note', '.cell-url'].map((cls) => {
+                const td = tr.querySelector(cls);
+                return (td && !td.classList.contains('cell-note-empty') && (td.title || td.textContent) || '').toLowerCase();
+            });
+            haystackCache.set(tr, hay);
+        }
+        return hay;
     }
 
     // ── CSV / Excel ─────────────────────────────────────────────
@@ -1376,7 +1389,8 @@
         document.body.appendChild(a);
         a.click();
         a.remove();
-        URL.revokeObjectURL(url);
+        // Revocar en el mismo tick puede cortar la descarga en algunos navegadores.
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     // Separador según idioma para que Excel lo abra en columnas.
@@ -1483,7 +1497,8 @@
         document.body.appendChild(a);
         a.click();
         a.remove();
-        URL.revokeObjectURL(url);
+        // Revocar en el mismo tick puede cortar la descarga en algunos navegadores.
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
 
         const total = (parent.entries || []).length +
             childDbs.reduce((s, c) => s + (c.entries || []).length, 0);

@@ -190,22 +190,6 @@ body {
     transform: translateX(0);
 }
 
-/* Respeto a usuarios con preferencia de movimiento reducido: el nombre
-   sigue apareciendo pero sin desplazamientos/escalados. */
-@media (prefers-reduced-motion: reduce) {
-    .header-logo,
-    .header-wordmark,
-    .header-wordmark img {
-        transition-duration: 0.01ms;
-    }
-    .header-brand:hover .header-logo {
-        transform: none;
-    }
-    .header-logo {
-        animation: none;
-    }
-}
-
 /* Navegación (3 estrellas) — centrada absolutamente en el header,
    independiente del ancho real del logo o del botón 🎨. */
 .header-nav {
@@ -474,18 +458,42 @@ body {
     min-height: 0;
     border: 1.5px solid var(--border);
     border-radius: 8px;
-    overflow: hidden;
+    /* Sin overflow:hidden: recortaría el halo del ::before. Las esquinas
+       redondeadas las ponen los hijos de los extremos (abajo). */
+    position: relative;
+    isolation: isolate;
     background-color: rgba(42, 31, 24, 0.6);
-    /* Luz de fuego que ilumina los bordes del card.
-       La box-shadow base la fija firelight @keyframes (abajo); aquí solo
-       definimos los valores iniciales como fallback si la animación falla. */
+    /* Halo base estático (estado más tenue de la llama). */
     box-shadow:
-        inset 0 0 35px rgba(255, 150, 55, 0.10),
+        inset 0 0 30px rgba(255, 140, 50, 0.08),
         0 4px 14px rgba(0, 0, 0, 0.5),
-        0 0 24px rgba(255, 110, 30, 0.24),
-        0 0 50px rgba(255, 90, 25, 0.10);
+        0 0 22px rgba(255, 105, 25, 0.20),
+        0 0 44px rgba(255, 85, 20, 0.08);
+}
+
+/* Capa de fuego: sombra fija, solo se anima su OPACIDAD → la GPU la
+   compone sin repintar el card ni la rejilla en cada frame (animar
+   box-shadow repintaba todo a 60fps). z-index:-1 + isolation la deja
+   sobre el fondo del card y bajo su contenido, como la sombra original. */
+.sheet-main::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow:
+        inset 0 0 42px rgba(255, 165, 60, 0.14),
+        0 0 34px rgba(255, 115, 35, 0.22),
+        0 0 68px rgba(255, 95, 30, 0.12);
+    opacity: 0.35;
+    will-change: opacity;
     animation: firelight 5.2s ease-in-out infinite;
 }
+
+.sheet-controls { border-radius: 6.5px 6.5px 0 0; }
+.sheet-tabs     { border-radius: 0 0 6.5px 6.5px; }
+.sheet-grid-wrapper:has(+ .sheet-tabs[hidden]) { border-radius: 0 0 6.5px 6.5px; }
 
 /* ──────────────────────────────────────────────────────────────
    FIRELIGHT — variación lenta del halo cálido alrededor del card,
@@ -498,27 +506,9 @@ body {
    tamaño y brillo a la vez, no solo intensidad.
    ────────────────────────────────────────────────────────────── */
 @keyframes firelight {
-    0%, 100% {
-        box-shadow:
-            inset 0 0 35px rgba(255, 150, 55, 0.10),
-            0 4px 14px rgba(0, 0, 0, 0.5),
-            0 0 24px rgba(255, 110, 30, 0.24),
-            0 0 50px rgba(255, 90, 25, 0.10);
-    }
-    30% {
-        box-shadow:
-            inset 0 0 42px rgba(255, 165, 60, 0.18),
-            0 4px 14px rgba(0, 0, 0, 0.5),
-            0 0 34px rgba(255, 115, 35, 0.34),
-            0 0 68px rgba(255, 95, 30, 0.16);
-    }
-    62% {
-        box-shadow:
-            inset 0 0 30px rgba(255, 140, 50, 0.08),
-            0 4px 14px rgba(0, 0, 0, 0.5),
-            0 0 22px rgba(255, 105, 25, 0.20),
-            0 0 44px rgba(255, 85, 20, 0.08);
-    }
+    0%, 100% { opacity: 0.35; }
+    30%      { opacity: 1; }
+    62%      { opacity: 0; }
 }
 
 /* ──────────────────────────────────────────────────────────────
@@ -780,10 +770,6 @@ body {
 }
 .cell-text-full::-webkit-scrollbar-thumb:hover { background: var(--gold); }
 
-@media (prefers-reduced-motion: reduce) {
-    .cell-expand { transition: none; }
-}
-
 /* ──────────────────────────────────────────────────────────────
    ROW HIGHLIGHT — fila señalada al abrir el popup desde el menú
    contextual ("ver entrada"). Late con un glow dorado hasta que el
@@ -805,14 +791,6 @@ body {
     }
 }
 /* Movimiento reducido: highlight estático (sin latido) pero bien visible. */
-@media (prefers-reduced-motion: reduce) {
-    .sheet-grid tbody tr.row-highlight td {
-        animation: none;
-        background-color: rgba(255, 196, 0, 0.26);
-        box-shadow: inset 0 0 10px rgba(255, 196, 0, 0.5);
-    }
-}
-
 /* ──────────────────────────────────────────────────────────────
    Filas placeholder: rellenan la rejilla hasta MIN_VISIBLE_ROWS
    para que la vista siempre "se sienta" hoja de cálculo aunque
@@ -1125,6 +1103,8 @@ body {
     pointer-events: none;
     overflow: hidden;
     z-index: 1;
+    /* Windows Alto Contraste no debe borrar las ascuas. */
+    forced-color-adjust: none;
 }
 
 .ember {
@@ -1159,8 +1139,9 @@ body {
     100% { transform: translate(var(--ember-drift),              -110vh); opacity: 0; }
 }
 
-/* (Eliminada la regla @media prefers-reduced-motion: el usuario pidió
-   las ascuas como feature visual y no queremos que el SO las oculte.) */
+/* Sin @media prefers-reduced-motion en todo el proyecto: Windows con
+   "Efectos de animación" apagado lo activa y mataba las animaciones.
+   Las animaciones son feature visual del producto. */
 
 /* ══════════════════════════════════════════════════════════════
    EDIT MODAL — reciclado del REFORGE ENTRY de la versión dwarven.
@@ -1361,12 +1342,6 @@ body {
     transform: scale(1.05);
 }
 .entry-delete:active { transform: scale(0.96); }
-
-@media (prefers-reduced-motion: reduce) {
-    .entry-delete,
-    .entry-delete-label,
-    .entry-delete-icon { transition: none; }
-}
 
 /* ──────────────────────────────────────────────────────────────
    Rejilla de emojis del modal de nombre (crear/renombrar).

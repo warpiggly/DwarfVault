@@ -25,11 +25,6 @@ body {
     background-repeat: no-repeat;
 }
 
-/* Propiedades registradas: permiten ANIMAR la posición de la luz cálida
-   del lienzo con interpolación suave (sin @property no interpolan). */
-@property --gx { syntax: '<percentage>'; inherits: false; initial-value: 28%; }
-@property --gy { syntax: '<percentage>'; inherits: false; initial-value: 18%; }
-
 /* ── Main: cabecera del tutorial + lienzo scrolleable ─────────────── */
 .guide-main {
     flex: 1 1 auto;
@@ -66,8 +61,8 @@ body {
 
 /* ── Lienzo scrolleable (card) ────────────────────────────────────
    Mismo lenguaje que .sheet-main / .schema-canvas: borde tan, fondo
-   semitransparente y un halo de fuego que respira. Añadimos una luz
-   cálida interior que se DESPLAZA (--gx/--gy) como una antorcha viva. */
+   semitransparente y halo de fuego. La luz cálida interior que se
+   DESPLAZA como antorcha viva va en ::before (abajo). */
 .guide-scroll {
     flex: 1 1 auto;
     position: relative;
@@ -77,56 +72,42 @@ body {
     border-radius: 10px;
     min-height: 0;
 
-    --gx: 28%;
-    --gy: 18%;
+    isolation: isolate;
     background-color: rgba(30, 22, 14, 0.34);
-    background-image:
-        radial-gradient(60% 55% at var(--gx) var(--gy),
-            rgba(255, 176, 84, 0.22) 0%,
-            rgba(255, 122, 46, 0.10) 44%,
-            transparent 74%),
-        linear-gradient(160deg, rgba(44, 32, 20, 0.30) 0%, rgba(22, 16, 10, 0.52) 100%);
+    background-image: linear-gradient(160deg, rgba(44, 32, 20, 0.30) 0%, rgba(22, 16, 10, 0.52) 100%);
     background-repeat: no-repeat;
-    background-attachment: local, local;
+    background-attachment: local;
 
     box-shadow:
         inset 0 0 34px rgba(0, 0, 0, 0.42),
         inset 0 0 44px rgba(255, 150, 55, 0.10),
         0 0 24px rgba(255, 110, 30, 0.20),
         0 0 50px rgba(255, 90, 25, 0.09);
-    animation: guideFire 7.5s ease-in-out infinite;
 }
 
-/* GUIDEFIRE — desplaza la luz cálida y hace respirar el halo. Tiempos
-   irregulares (0/34/66) → llama viva, no "máquina latiendo". */
-@keyframes guideFire {
-    0%, 100% {
-        --gx: 26%;
-        --gy: 16%;
-        box-shadow:
-            inset 0 0 34px rgba(0, 0, 0, 0.42),
-            inset 0 0 44px rgba(255, 150, 55, 0.10),
-            0 0 24px rgba(255, 110, 30, 0.20),
-            0 0 50px rgba(255, 90, 25, 0.09);
-    }
-    34% {
-        --gx: 60%;
-        --gy: 30%;
-        box-shadow:
-            inset 0 0 30px rgba(0, 0, 0, 0.38),
-            inset 0 0 58px rgba(255, 168, 64, 0.20),
-            0 0 36px rgba(255, 118, 36, 0.34),
-            0 0 72px rgba(255, 98, 30, 0.16);
-    }
-    66% {
-        --gx: 42%;
-        --gy: 10%;
-        box-shadow:
-            inset 0 0 36px rgba(0, 0, 0, 0.44),
-            inset 0 0 36px rgba(255, 140, 50, 0.09),
-            0 0 20px rgba(255, 105, 25, 0.18),
-            0 0 44px rgba(255, 85, 20, 0.08);
-    }
+/* Luz cálida móvil: gradiente FIJO en una capa que se mueve con
+   transform (compositor, sin repintar). La capa sobresale arriba/izquierda
+   y solo se traslada en negativo → nunca agranda el área de scroll. */
+.guide-scroll::before {
+    content: '';
+    position: absolute;
+    top: -20%;
+    left: -40%;
+    right: 0;
+    bottom: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(42.9% 45.8% at 71.4% 41.7%,
+        rgba(255, 176, 84, 0.22) 0%,
+        rgba(255, 122, 46, 0.10) 44%,
+        transparent 74%);
+    will-change: transform;
+    animation: guideLight 7.5s ease-in-out infinite;
+}
+@keyframes guideLight {
+    0%, 100% { transform: translate(-24.3%, -11.7%); }
+    34%      { transform: translate(0, 0); }
+    66%      { transform: translate(-12.9%, -16.7%); }
 }
 
 /* Scrollbar temático y discreto (igual que schema/grid). */
@@ -210,12 +191,13 @@ body {
         var(--gold) 50%,
         rgba(255, 196, 0, 0.15) 80%,
         transparent 100%);
-    box-shadow: 0 0 8px rgba(255, 196, 0, 0.35);
+    box-shadow: 0 0 12px rgba(255, 196, 0, 0.5);
     animation: ruleGlow 3.4s ease-in-out infinite;
 }
+/* Solo opacidad → compositor, sin repintar. */
 @keyframes ruleGlow {
-    0%, 100% { opacity: 0.55; box-shadow: 0 0 6px rgba(255, 196, 0, 0.25); }
-    50%      { opacity: 1;    box-shadow: 0 0 16px rgba(255, 196, 0, 0.6); }
+    0%, 100% { opacity: 0.45; }
+    50%      { opacity: 1; }
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -432,15 +414,3 @@ body {
 }
 .guide-note .concept-ico { font-size: 18px; }
 
-/* ── Accesibilidad: movimiento reducido ───────────────────────────
-   (Las ascuas se mantienen por decisión de producto, como en corporate.) */
-@media (prefers-reduced-motion: reduce) {
-    .guide-scroll,
-    .guide-content > *,
-    .guide-rule,
-    .section-body {
-        animation: none;
-    }
-    .guide-step:hover,
-    .concept-card:hover { transform: none; }
-}
